@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="description" content="집중 타이머, 할 일, 시험 일정과 학습 기록을 한곳에서 관리하는 Focus Flow" />
+  <meta name="theme-color" content="#0b101d" />
+  <title>25:00 — Focus Flow | 집중 타이머</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Pretendard 웹폰트 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+
+  <style>
+    /* ==========================================================================
+       1. 기본 CSS 변수 및 테마 시스템
+       ========================================================================== */
+    :root {
+      --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --accent: #ef5343;
+      --accent-hover: #dc4232;
+      --accent-soft: rgba(239, 83, 67, 0.22);
+      --accent-glow: rgba(239, 83, 67, 0.45);
+      --bg-dim: 0.38;
+      --glass-bg: rgba(18, 22, 33, 0.58);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --modal-bg: rgba(22, 20, 19, 0.94);
+      --card-surface: rgba(34, 31, 29, 0.85);
+      --text-main: #ffffff;
+      --text-sub: rgba(255, 255, 255, 0.72);
+      --text-mute: rgba(255, 255, 255, 0.45);
+    }
+
+    /* 라이트 UI 모드 */
+    body.ui-light {
+      --glass-bg: rgba(255, 255, 255, 0.65);
+      --glass-border: rgba(0, 0, 0, 0.1);
+      --modal-bg: rgba(250, 248, 246, 0.96);
+      --card-surface: rgba(240, 236, 232, 0.9);
+      --text-main: #1c1917;
+      --text-sub: rgba(28, 25, 23, 0.72);
+      --text-mute: rgba(28, 25, 23, 0.48);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--text-main);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      overflow: hidden;
+      background-color: #0b101d;
+      user-select: none;
+    }
+
+    /* ==========================================================================
+       2. 풀스크린 배경 캔버스 및 이미지 레이어
+       ========================================================================== */
+    #bg-gradient-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 25%, #162742 0%, #0b1324 55%, #060913 100%);
+      transition: background 0.8s ease;
+    }
+
+    #bg-custom-image-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+
+    #bg-ambient-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    #bg-dim-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      background: rgba(0, 0, 0, var(--bg-dim));
+      pointer-events: none;
+      transition: background 0.3s ease;
+    }
+
+    /* ==========================================================================
+       3. 글래스모피즘 유틸리티 & 몰입 모드(Focus Hide) 트랜지션
+       ========================================================================== */
+    .glass-pill {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .modal-panel {
+      background: var(--modal-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      color: var(--text-main);
+    }
+
+    .setting-card {
+      background: var(--card-surface);
+      border: 1px solid var(--glass-border);
+    }
+
+    .text-main { color: var(--text-main); }
+    .text-sub { color: var(--text-sub); }
+    .text-mute { color: var(--text-mute); }
+
+    .accent-bg {
+      background-color: var(--accent);
+      color: #ffffff;
+    }
+    .accent-bg:hover {
+      background-color: var(--accent-hover);
+    }
+
+    /* 타이머 실행 시 주변 GUI 부드럽게 숨김 */
+    .focus-hide-target {
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.45s ease;
+    }
+
+    body.focus-immersion .focus-hide-target {
+      opacity: 0 !important;
+      transform: translateY(10px) scale(0.97);
+      pointer-events: none !important;
+      visibility: hidden;
+    }
+
+    body.focus-immersion #top-bar-wrapper.focus-hide-target {
+      transform: translateY(-14px) scale(0.97);
+    }
+
+    /* 원형 SVG 타이머 스타일 */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    #timer-progress-ring {
+      transition: stroke-dashoffset 0.35s linear, stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 170px 170px;
+      filter: drop-shadow(0 0 10px var(--accent-glow));
+    }
+
+    /* 커스텀 스크롤바 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 9999px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+    @media (max-width: 380px) {
+      .timer-compact { width: 260px !important; height: 260px !important; }
+    }
+    /* 커스텀 레인지 슬라이더 */
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- 배경 레이어 스택 -->
+  <div id="bg-gradient-layer"></div>
+  <div id="bg-custom-image-layer"></div>
+  <canvas id="bg-ambient-canvas"></canvas>
+  <div id="bg-dim-overlay"></div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+
+  <!-- ========================================================================
+       메인 풀스크린 레이아웃
+       ======================================================================== -->
+  <div class="relative z-10 flex flex-col items-center justify-between min-h-screen min-h-[100dvh] px-4 py-5 sm:py-7">
+
+    <!-- 1) 상단 헤더: 타이틀 + 모드 선택 알약 바 + 디데이(D-Day) 배지 -->
+    <header id="top-bar-wrapper" class="focus-hide-target flex flex-col items-center gap-2.5 w-full max-w-md pt-1">
+      <p class="text-[11px] sm:text-xs font-medium tracking-wide text-sub">
+        뽀모도로 타이머: 무료 온라인 집중 타이머
+      </p>
+
+      <!-- [뽀모도로 | 짧은 휴식 | 긴 휴식] 알약 바 -->
+      <div class="glass-pill p-1.5 rounded-full flex items-center gap-1 shadow-xl">
+        <button type="button" data-mode="focus" class="mode-pill px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer bg-white/15 text-main shadow-sm">
+          뽀모도로
+        </button>
+        <button type="button" data-mode="short" class="mode-pill px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer text-sub hover:text-main">
+          짧은 휴식
+        </button>
+        <button type="button" data-mode="long" class="mode-pill px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer text-sub hover:text-main">
+          긴 휴식
+        </button>
+      </div>
+
+      <!-- 뽀모도로 바 바로 아래 디데이(D-Day) 배지 (클릭 시 디데이 관리창 오픈) -->
+      <button id="top-dday-badge" type="button" class="glass-pill hover:bg-white/15 px-3.5 py-1 rounded-full flex items-center gap-2 text-xs font-medium transition-all cursor-pointer shadow-md group" title="클릭하여 디데이 관리">
+        <span class="text-xs">📅</span>
+        <span id="top-dday-title" class="text-sub group-hover:text-main truncate max-w-[160px]">목표 시험일</span>
+        <span class="text-mute">·</span>
+        <span id="top-dday-count" class="font-extrabold tabular-nums" style="color: var(--accent);">D-30</span>
+      </button>
+    </header>
+
+    <!-- 2) 중앙 핵심 영역: 60눈금 원형 타이머 + 시작/일시정지 컨트롤 + 상태 바 + 명언 -->
+    <main class="flex flex-col items-center justify-center my-auto w-full max-w-lg">
+
+      <!-- 원형 타이머 SVG (항상 표시됨 — 몰입 모드에서도 유지) -->
+      <div class="relative w-[290px] h-[290px] sm:w-[340px] sm:h-[340px] flex items-center justify-center">
+        <svg id="timer-svg" class="w-full h-full overflow-visible" viewBox="0 0 340 340">
+          <!-- 60개 방사형 눈금 (JS로 생성) -->
+          <g id="timer-ticks-group"></g>
+
+          <!-- 트랙 링 -->
+          <circle
+            cx="170"
+            cy="170"
+            r="134"
+            fill="none"
+            stroke="rgba(255,255,255,0.12)"
+            stroke-width="4.5"
+          />
+
+          <!-- 진행률 링 -->
+          <circle
+            id="timer-progress-ring"
+            cx="170"
+            cy="170"
+            r="134"
+            fill="none"
+            stroke="var(--accent)"
+            stroke-width="4.5"
+            stroke-linecap="round"
+          />
+
+          <!-- 원형 진행 손잡이 (Handle) -->
+          <g id="timer-handle-group" transform="translate(170, 36)">
+            <circle cx="0" cy="0" r="8" fill="#111622" stroke="var(--accent)" stroke-width="3.5" />
+          </g>
+        </svg>
+
+        <!-- 원 내부 중앙 텍스트 -->
+        <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+          <span id="timer-phase-label" class="text-xs sm:text-sm font-bold tracking-wider mb-1" style="color: var(--accent);">
+            집중
+          </span>
+
+          <div id="timer-time-display" class="text-6xl sm:text-[72px] leading-none font-extrabold tracking-tight text-main tabular-nums drop-shadow-lg">
+            25:00
+          </div>
+
+          <!-- 현재 선택된 할 일 표시 -->
+          <button id="center-active-task-btn" type="button" class="mt-2.5 max-w-[195px] truncate text-[11px] font-medium text-sub hover:text-main transition-colors cursor-pointer">
+            집중할 할 일 선택하기
+          </button>
+
+          <!-- 사이클 진행 점 4개 -->
+          <div id="cycle-dots-row" class="flex items-center gap-1.5 mt-3">
+            <span class="w-4 h-1.5 rounded-full transition-all" style="background-color: var(--accent);"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30"></span>
+            <span class="w-1.5 h-1.5 rounded-full bg-white/30"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 중앙 버튼 줄: [초기화] [ ▶ 시작 / ❚❚ 일시정지 ] [건너뛰기] -->
+      <div class="flex items-center justify-center gap-3.5 mt-3 sm:mt-4">
+        <!-- 초기화 버튼 -->
+        <button id="btn-reset" type="button" class="glass-pill hover:bg-white/15 w-11 h-11 rounded-full flex items-center justify-center text-sub hover:text-main transition-all cursor-pointer shadow-lg" title="초기화 (R)" aria-label="타이머 초기화">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+
+        <!-- 메인 시작 / 일시정지 버튼 -->
+        <button id="btn-start-pause" type="button" class="accent-bg px-9 sm:px-11 py-3.5 rounded-full font-bold text-base sm:text-lg shadow-xl flex items-center gap-2.5 transition-all cursor-pointer active:scale-95" style="box-shadow: 0 10px 30px var(--accent-glow);">
+          <svg id="icon-play" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+          <svg id="icon-pause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+          </svg>
+          <span id="btn-start-pause-label">시작</span>
+        </button>
+
+        <!-- 다음 세션 건너뛰기 버튼 (몰입 모드에서는 숨김) -->
+        <button id="btn-skip" type="button" class="focus-hide-target glass-pill hover:bg-white/15 w-11 h-11 rounded-full flex items-center justify-center text-sub hover:text-main transition-all cursor-pointer shadow-lg" title="다음 단계로 건너뛰기" aria-label="건너뛰기">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 4l10 8-10 8V4zm14 1v14" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 상태 요약 알약 바: [○○○○○○○○ 오늘 0/8] [🔥 0] [Lv 1] [25/5 ⌄] -->
+      <div class="focus-hide-target flex flex-wrap items-center justify-center gap-2 mt-5">
+        <!-- 오늘 목표 도트 진행 바 -->
+        <button type="button" data-open-modal="stats" class="glass-pill hover:bg-white/15 px-3 py-1.5 rounded-full flex items-center gap-2 text-xs font-medium cursor-pointer transition-all">
+          <span id="daily-goal-dots" class="flex items-center gap-1"></span>
+          <span class="text-sub">오늘 <strong id="daily-goal-text" class="text-main tabular-nums">0/8</strong></span>
+        </button>
+
+        <!-- 연속 스트릭 -->
+        <button type="button" data-open-modal="stats" class="glass-pill hover:bg-white/15 px-2.5 py-1.5 rounded-full flex items-center gap-1 text-xs font-semibold cursor-pointer transition-all" title="연속 학습 일수">
+          <span>🔥</span>
+          <span id="streak-count-badge" class="text-main tabular-nums">0</span>
+        </button>
+
+        <!-- 집중 레벨 -->
+        <div class="glass-pill px-2.5 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-semibold" title="누적 세션 기반 집중 레벨">
+          <span class="w-2 h-2 rounded-full border border-white/50"></span>
+          <span id="level-badge" class="text-main tabular-nums">Lv 1</span>
+        </div>
+
+        <!-- 현재 프리셋 비율 표시 (클릭 시 설정창 오픈) -->
+        <button type="button" data-open-modal="settings" class="glass-pill hover:bg-white/15 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-all" title="타이머 시간 설정 열기">
+          <svg class="w-3.5 h-3.5 text-sub" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span id="preset-ratio-badge" class="text-main tabular-nums">25/5</span>
+          <span class="text-[10px] text-sub">⌄</span>
+        </button>
+      </div>
+
+      <!-- 동기부여 명언 / 휴식 아이디어 영역 -->
+      <div id="quote-container" class="focus-hide-target mt-4 px-4 text-center max-w-md">
+        <p class="text-xs sm:text-[13px] italic text-sub leading-relaxed">
+          “<span id="quote-text">당신이 하루를 이끌든가, 하루가 당신을 끌고 가든가 둘 중 하나다.</span>”
+          <span class="not-italic text-mute ml-1">— <span id="quote-author">Jim Rohn</span></span>
+          <button id="btn-next-quote" type="button" class="inline-flex items-center justify-center ml-1.5 text-sub hover:text-main transition-transform active:rotate-180 cursor-pointer align-middle" title="다른 명언 보기">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </p>
+      </div>
+    </main>
+
+    <!-- 3) 하단 플로팅 독(Dock) 바 (타이머 시작 시 자동 숨김) -->
+    <nav id="bottom-dock" class="focus-hide-target glass-pill px-2.5 py-2 rounded-full flex items-center gap-1 sm:gap-2 shadow-2xl mb-1" aria-label="하단 기능 메뉴">
+      <!-- 체크박스 아이콘: 할 일(To-Do) -->
+      <button type="button" data-open-modal="todo" class="dock-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="할 일 목록 (To-Do)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+      </button>
+
+      <!-- 캘린더 아이콘: 디데이(D-Day) 관리 -->
+      <button type="button" data-open-modal="dday" class="dock-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="디데이(D-Day) 설정">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </button>
+
+      <!-- 막대 차트 아이콘: 공부량 통계 (일간/주간/한달) -->
+      <button type="button" data-open-modal="stats" class="dock-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="학습 통계 (하루·일주일·한달)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      </button>
+
+      <!-- 액자(이미지) 아이콘: 배경 설정 -->
+      <button type="button" data-open-modal="bg" class="dock-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="배경 화면 설정">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </button>
+
+      <!-- 톱니바퀴 아이콘: 상세 설정 -->
+      <button type="button" data-open-modal="settings" class="dock-btn w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="타이머 & 화면 설정">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+
+      <div class="w-px h-5 bg-white/15 mx-0.5"></div>
+
+      <!-- 초승달 아이콘: 방해금지 모드 토글 -->
+      <button id="dock-dnd-btn" type="button" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main transition-all cursor-pointer border border-transparent" title="방해금지 모드 (화면 꺼짐 방지 + 무음 + 휴대폰 안내)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+        </svg>
+      </button>
+
+      <!-- 전체화면 아이콘 -->
+      <button id="dock-fullscreen-btn" type="button" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-sub hover:text-main hover:bg-white/10 transition-all cursor-pointer" title="전체화면 전환">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ========================================================================
+       모달 1: 할 일 목록 (To-Do List)
+       ======================================================================== -->
+  <div id="modal-todo" class="app-modal fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold">☑️ 오늘의 할 일 (To-Do)</h2>
+          <p class="text-xs text-sub mt-0.5">항목을 클릭하면 타이머 집중 목표로 지정됩니다</p>
+        </div>
+        <button type="button" data-close-modal class="setting-card p-2 rounded-xl text-sub hover:text-main cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="todo-form" class="flex gap-2 mb-4">
+        <input id="todo-input" type="text" maxlength="60" placeholder="공부할 과목이나 목표 입력..." class="flex-1 setting-card px-4 py-2.5 rounded-2xl text-sm text-main focus:outline-none" />
+        <button type="submit" class="accent-bg px-4 py-2.5 rounded-2xl text-sm font-bold cursor-pointer shrink-0">+ 추가</button>
+      </form>
+
+      <div id="todo-list-container" class="custom-scroll flex-1 overflow-y-auto space-y-2 pr-1 min-h-[180px]"></div>
+
+      <div class="pt-3 mt-3 border-t border-white/10 flex items-center justify-between text-xs text-sub">
+        <span id="todo-summary-text">0 / 0 완료</span>
+        <button id="btn-clear-completed-todos" type="button" class="hover:text-main underline cursor-pointer">완료 항목 정리</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       모달 2: 디데이(D-Day) 관리
+       ======================================================================== -->
+  <div id="modal-dday" class="app-modal fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold">📅 디데이 (D-Day) 관리</h2>
+          <p class="text-xs text-sub mt-0.5">상단 뽀모도로 바 아래에 표시할 목표 일정을 고르세요</p>
+        </div>
+        <button type="button" data-close-modal class="setting-card p-2 rounded-xl text-sub hover:text-main cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="dday-form" class="space-y-2.5 mb-4">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="dday-title-input" type="text" maxlength="30" placeholder="예: 2027 수능, 정보처리기사 실기" class="flex-1 setting-card px-3.5 py-2.5 rounded-2xl text-sm text-main focus:outline-none" required />
+          <input id="dday-date-input" type="date" class="setting-card px-3.5 py-2.5 rounded-2xl text-sm text-main focus:outline-none" required />
+        </div>
+        <button type="submit" class="accent-bg w-full py-2.5 rounded-2xl text-xs sm:text-sm font-bold cursor-pointer">+ 디데이 일정 추가하기</button>
+      </form>
+
+      <div id="dday-list-container" class="custom-scroll flex-1 overflow-y-auto space-y-2 pr-1 min-h-[160px]"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       모달 3: 학습 통계 (하루 · 일주일 · 한달)
+       ======================================================================== -->
+  <div id="modal-stats" class="app-modal fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-xl w-full p-6 shadow-2xl max-h-[88vh] overflow-y-auto custom-scroll">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold">📊 공부량 통계 리포트</h2>
+          <p class="text-xs text-sub mt-0.5">하루 · 일주일 · 한달(30일) 누적 학습 분석</p>
+        </div>
+        <div class="flex items-center gap-2 self-end sm:self-auto">
+          <button id="btn-toggle-demo-stats" type="button" class="setting-card px-3 py-1.5 rounded-xl text-xs font-semibold hover:bg-white/10 cursor-pointer">
+            ✨ 샘플 기록 보기
+          </button>
+          <button type="button" data-close-modal class="setting-card p-2 rounded-xl text-sub hover:text-main cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 기간 탭 -->
+      <div class="setting-card p-1 rounded-2xl grid grid-cols-3 gap-1 mb-4">
+        <button type="button" data-stats-tab="daily" class="stats-tab-btn py-2 rounded-xl text-xs font-bold accent-bg cursor-pointer">하루 (일간)</button>
+        <button type="button" data-stats-tab="weekly" class="stats-tab-btn py-2 rounded-xl text-xs font-bold text-sub hover:text-main cursor-pointer">일주일 (주간)</button>
+        <button type="button" data-stats-tab="monthly" class="stats-tab-btn py-2 rounded-xl text-xs font-bold text-sub hover:text-main cursor-pointer">한달 (30일)</button>
+      </div>
+
+      <!-- 3대 요약 지표 -->
+      <div class="grid grid-cols-3 gap-2.5 mb-4">
+        <div class="setting-card rounded-2xl p-3 text-center">
+          <span id="stat-k1-label" class="text-[11px] text-sub block">오늘 공부량</span>
+          <strong id="stat-k1-val" class="text-base sm:text-lg font-extrabold tabular-nums">0분</strong>
+        </div>
+        <div class="setting-card rounded-2xl p-3 text-center">
+          <span id="stat-k2-label" class="text-[11px] text-sub block">완료 세션</span>
+          <strong id="stat-k2-val" class="text-base sm:text-lg font-extrabold tabular-nums">0회</strong>
+        </div>
+        <div class="setting-card rounded-2xl p-3 text-center">
+          <span id="stat-k3-label" class="text-[11px] text-sub block">연속 스트릭</span>
+          <strong id="stat-k3-val" class="text-base sm:text-lg font-extrabold tabular-nums" style="color: var(--accent);">0일</strong>
+        </div>
+      </div>
+
+      <!-- 일간 뷰 -->
+      <div id="stats-panel-daily" class="space-y-3">
+        <div class="setting-card rounded-2xl p-4">
+          <div class="flex justify-between text-xs font-bold mb-3">
+            <span>시간대별 집중 분포</span>
+            <span class="text-sub font-normal">단위: 분</span>
+          </div>
+          <div id="chart-daily-blocks" class="grid grid-cols-4 gap-3 items-end h-28 pt-2"></div>
+        </div>
+        <div class="setting-card rounded-2xl p-4">
+          <div class="flex justify-between text-xs font-bold mb-2">
+            <span>오늘 완료한 세션 기록</span>
+            <span id="daily-log-badge" class="text-sub font-normal">0건</span>
+          </div>
+          <div id="daily-logs-list" class="space-y-1.5 max-h-28 overflow-y-auto custom-scroll"></div>
+        </div>
+      </div>
+
+      <!-- 주간 뷰 -->
+      <div id="stats-panel-weekly" class="hidden">
+        <div class="setting-card rounded-2xl p-4">
+          <div class="flex justify-between text-xs font-bold mb-3">
+            <span>최근 7일 공부량 추이</span>
+            <span class="text-sub font-normal">단위: 분</span>
+          </div>
+          <div id="chart-weekly-bars" class="grid grid-cols-7 gap-2 items-end h-36 pt-2"></div>
+        </div>
+      </div>
+
+      <!-- 월간 30일 뷰 -->
+      <div id="stats-panel-monthly" class="hidden">
+        <div class="setting-card rounded-2xl p-4">
+          <div class="flex justify-between items-center text-xs font-bold mb-3">
+            <span>최근 30일 학습 잔디 히트맵</span>
+            <span class="text-[11px] text-sub font-normal">칸 터치 시 상세 확인</span>
+          </div>
+          <div id="chart-monthly-heatmap" class="grid grid-cols-10 gap-1.5"></div>
+          <p id="monthly-cell-info" class="text-[11px] text-sub mt-2.5 text-right">날짜 칸을 선택해 공부 시간을 확인하세요.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       모달 4: 배경 화면 설정 (프리셋 + 커스텀 사진 업로드)
+       ======================================================================== -->
+  <div id="modal-bg" class="app-modal fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[85vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold">🖼️ 배경 화면 설정</h2>
+          <p class="text-xs text-sub mt-0.5">감성 테마 배경이나 내 사진을 배경으로 적용하세요</p>
+        </div>
+        <button type="button" data-close-modal class="setting-card p-2 rounded-xl text-sub hover:text-main cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 감성 프리셋 5종 -->
+      <div class="grid grid-cols-2 gap-2.5 mb-5">
+        <button type="button" data-bg-preset="sakura" class="bg-preset-btn setting-card rounded-2xl p-3 text-left hover:border-white/40 transition-all cursor-pointer">
+          <div class="h-14 rounded-xl mb-2 relative overflow-hidden" style="background: radial-gradient(circle at 50% 25%, #1d3354 0%, #090e1a 100%);">
+            <span class="absolute top-2 left-3 text-xs">🌸 ✨</span>
+          </div>
+          <div class="text-xs font-bold">별빛 벚꽃 밤하늘</div>
+          <div class="text-[11px] text-sub">흩날리는 벚꽃 & 별빛</div>
+        </button>
+
+        <button type="button" data-bg-preset="rainy" class="bg-preset-btn setting-card rounded-2xl p-3 text-left hover:border-white/40 transition-all cursor-pointer">
+          <div class="h-14 rounded-xl mb-2 relative overflow-hidden" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);">
+            <span class="absolute top-2 left-3 text-xs">🌧️ 💧</span>
+          </div>
+          <div class="text-xs font-bold">비 내리는 밤창가</div>
+          <div class="text-[11px] text-sub">차분한 빗방울 파티클</div>
+        </button>
+
+        <button type="button" data-bg-preset="study" class="bg-preset-btn setting-card rounded-2xl p-3 text-left hover:border-white/40 transition-all cursor-pointer">
+          <div class="h-14 rounded-xl mb-2 relative overflow-hidden" style="background: radial-gradient(circle at 30% 20%, #432818 0%, #1a110b 100%);">
+            <span class="absolute top-2 left-3 text-xs">🕯️ 📚</span>
+          </div>
+          <div class="text-xs font-bold">따뜻한 심야 서재</div>
+          <div class="text-[11px] text-sub">포근한 앰버 촛불 무드</div>
+        </button>
+
+        <button type="button" data-bg-preset="sunset" class="bg-preset-btn setting-card rounded-2xl p-3 text-left hover:border-white/40 transition-all cursor-pointer">
+          <div class="h-14 rounded-xl mb-2 relative overflow-hidden" style="background: linear-gradient(160deg, #3b1d38 0%, #7c2d36 55%, #1e1326 100%);">
+            <span class="absolute top-2 left-3 text-xs">🌇 ✨</span>
+          </div>
+          <div class="text-xs font-bold">노을빛 황혼</div>
+          <div class="text-[11px] text-sub">보랏빛 & 코랄 그라데이션</div>
+        </button>
+
+        <button type="button" data-bg-preset="minimal" class="bg-preset-btn col-span-2 setting-card rounded-2xl p-3 flex items-center gap-3 text-left hover:border-white/40 transition-all cursor-pointer">
+          <div class="w-14 h-11 rounded-xl shrink-0" style="background: #0d0f14;"></div>
+          <div>
+            <div class="text-xs font-bold">미니멀 올레드 다크</div>
+            <div class="text-[11px] text-sub">눈이 가장 편안한 순수 다크 배경</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 나만의 사진 업로드 & 어둡기 조절 -->
+      <div class="setting-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold">📷 나만의 배경 사진 업로드</span>
+          <button type="button" class="btn-reset-custom-bg text-[11px] text-sub hover:text-main underline cursor-pointer">기본 배경으로 초기화</button>
+        </div>
+        <label class="accent-bg w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+          <span>기기에서 사진 선택하기</span>
+          <input type="file" accept="image/*" class="custom-bg-file-input hidden" />
+        </label>
+        <div>
+          <div class="flex justify-between text-[11px] text-sub mb-1">
+            <span>배경 어둡기 (글자 가독성 조절)</span>
+            <span class="dim-value-label font-bold text-main">38%</span>
+          </div>
+          <input type="range" min="0" max="85" value="38" class="bg-dim-slider w-full cursor-pointer" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       모달 5: 상세 설정창 (사진 2 & 사진 3 레퍼런스 완벽 반영 + 커스텀 배경 사진)
+       ======================================================================== -->
+  <div id="modal-settings" class="app-modal fixed inset-0 z-40 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto custom-scroll space-y-5">
+      <!-- 상단 타이틀 -->
+      <div class="flex items-center justify-between sticky top-0 z-10 pb-2 backdrop-blur-md">
+        <h2 class="text-lg font-bold">⚙️ 설정</h2>
+        <button type="button" data-close-modal class="setting-card p-2 rounded-xl text-sub hover:text-main cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- [섹션 1: 타이머] (사진 2 참고) -->
+      <div>
+        <div class="text-xs font-bold text-sub mb-2 px-1">타이머</div>
+        <div class="setting-card rounded-2xl divide-y divide-white/10">
+          <!-- 프리셋 -->
+          <div class="p-4">
+            <div class="text-xs font-bold mb-2.5">프리셋</div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-preset="25,5,15" class="preset-chip px-3.5 py-1.5 rounded-full text-xs font-bold accent-bg cursor-pointer">25 / 5</button>
+              <button type="button" data-preset="50,10,20" class="preset-chip px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/10 text-sub hover:text-main cursor-pointer">50 / 10</button>
+              <button type="button" data-preset="52,17,30" class="preset-chip px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/10 text-sub hover:text-main cursor-pointer">52 / 17</button>
+              <button type="button" data-preset="90,20,30" class="preset-chip px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/10 text-sub hover:text-main cursor-pointer">90 / 20</button>
+              <button type="button" id="btn-flowtime-mode" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/10 text-sub hover:text-main cursor-pointer">Flowtime · 스톱워치</button>
+            </div>
+          </div>
+
+          <!-- 집중 시간 - / + -->
+          <div class="px-4 py-3 flex items-center justify-between">
+            <span class="text-sm font-medium">집중</span>
+            <div class="flex items-center gap-3 bg-white/5 px-2.5 py-1 rounded-full">
+              <button type="button" data-step-target="focus" data-step="-5" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">−</button>
+              <span id="set-focus-val" class="text-sm font-bold w-7 text-center tabular-nums">25</span>
+              <button type="button" data-step-target="focus" data-step="5" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <!-- 짧은 휴식 - / + -->
+          <div class="px-4 py-3 flex items-center justify-between">
+            <span class="text-sm font-medium">짧은 휴식</span>
+            <div class="flex items-center gap-3 bg-white/5 px-2.5 py-1 rounded-full">
+              <button type="button" data-step-target="short" data-step="-1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">−</button>
+              <span id="set-short-val" class="text-sm font-bold w-7 text-center tabular-nums">5</span>
+              <button type="button" data-step-target="short" data-step="1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <!-- 긴 휴식 - / + -->
+          <div class="px-4 py-3 flex items-center justify-between">
+            <span class="text-sm font-medium">긴 휴식</span>
+            <div class="flex items-center gap-3 bg-white/5 px-2.5 py-1 rounded-full">
+              <button type="button" data-step-target="long" data-step="-5" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">−</button>
+              <span id="set-long-val" class="text-sm font-bold w-7 text-center tabular-nums">15</span>
+              <button type="button" data-step-target="long" data-step="5" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <!-- 긴 휴식 간격 -->
+          <div class="px-4 py-3 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-medium">긴 휴식 간격</div>
+              <div class="text-[11px] text-sub">세션마다</div>
+            </div>
+            <div class="flex items-center gap-3 bg-white/5 px-2.5 py-1 rounded-full">
+              <button type="button" data-step-target="interval" data-step="-1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">−</button>
+              <span id="set-interval-val" class="text-sm font-bold w-7 text-center tabular-nums">4</span>
+              <button type="button" data-step-target="interval" data-step="1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <!-- 한 사이클 소요 시간 자동 계산 -->
+          <div class="px-4 py-2.5 text-xs text-sub">
+            한 사이클에 <strong id="cycle-duration-text" class="text-main">2h 10m</strong> 걸려요
+          </div>
+
+          <!-- 내 타이머 저장 -->
+          <div class="p-4">
+            <div class="text-sm font-bold mb-1">내 타이머</div>
+            <p class="text-[11px] text-sub mb-2.5">위에서 시간을 설정한 뒤 이름을 붙여 저장하면 한 번에 불러올 수 있어요.</p>
+            <div class="flex gap-2 mb-2">
+              <input id="custom-timer-name-input" type="text" maxlength="20" placeholder="예: 모의고사 국어 (80분)" class="flex-1 bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl text-xs text-main focus:outline-none" />
+              <button id="btn-save-custom-timer" type="button" class="accent-bg px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0">+ 저장</button>
+            </div>
+            <div id="saved-timers-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- [섹션 2: 부가 기능] (사진 2 하단 참고) -->
+      <div>
+        <div class="text-xs font-bold text-sub mb-2 px-1">부가 기능</div>
+        <div class="setting-card rounded-2xl divide-y divide-white/10">
+          <label class="px-4 py-3.5 flex items-center justify-between cursor-pointer">
+            <span class="text-sm font-medium">휴식 자동 시작</span>
+            <input id="toggle-auto-break" type="checkbox" class="sr-only peer" />
+            <div class="w-11 h-6 rounded-full bg-white/15 peer-checked:bg-[var(--accent)] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+
+          <label class="px-4 py-3.5 flex items-center justify-between cursor-pointer">
+            <span class="text-sm font-medium">집중 세션 자동 시작</span>
+            <input id="toggle-auto-focus" type="checkbox" class="sr-only peer" />
+            <div class="w-11 h-6 rounded-full bg-white/15 peer-checked:bg-[var(--accent)] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+
+          <div class="px-4 py-3 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-medium">일일 목표</div>
+              <div class="text-[11px] text-sub">뽀모도로</div>
+            </div>
+            <div class="flex items-center gap-3 bg-white/5 px-2.5 py-1 rounded-full">
+              <button type="button" data-step-target="goal" data-step="-1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">−</button>
+              <span id="set-goal-val" class="text-sm font-bold w-7 text-center tabular-nums">8</span>
+              <button type="button" data-step-target="goal" data-step="1" class="step-btn w-6 h-6 rounded-full hover:bg-white/10 text-sub hover:text-main font-bold cursor-pointer">+</button>
+            </div>
+          </div>
+
+          <label class="px-4 py-3.5 flex items-center justify-between cursor-pointer">
+            <div>
+              <div class="text-sm font-medium">상단 디데이(D-Day) 표시</div>
+              <div class="text-[11px] text-sub">뽀모도로 바 아래 목표 D-Day 배지</div>
+            </div>
+            <input id="toggle-show-dday" type="checkbox" checked class="sr-only peer" />
+            <div class="w-11 h-6 rounded-full bg-white/15 peer-checked:bg-[var(--accent)] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+
+          <div class="px-4 py-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-medium">하루 시작 시각</div>
+              <div class="text-[11px] text-sub">이 시각 이전 세션은 전날로 기록돼요</div>
+            </div>
+            <select id="select-day-start" class="bg-white/10 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-main focus:outline-none">
+              <option value="0" class="bg-stone-900">오전 12:00</option>
+              <option value="3" class="bg-stone-900">오전 03:00</option>
+              <option value="4" class="bg-stone-900">오전 04:00</option>
+              <option value="6" class="bg-stone-900">오전 06:00</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- [섹션 3: 화면 & 명언 & 나만의 배경 사진] (사진 3 참고 + 사진 업로드) -->
+      <div>
+        <div class="text-xs font-bold text-sub mb-2 px-1">화면</div>
+        <div class="setting-card rounded-2xl divide-y divide-white/10">
+          <!-- 테마: 자동 / 라이트 / 다크 -->
+          <div class="p-4">
+            <div class="text-xs font-bold mb-2.5">테마</div>
+            <div class="grid grid-cols-3 gap-1.5 bg-white/5 p-1 rounded-xl">
+              <button type="button" data-ui-theme="auto" class="ui-theme-btn py-1.5 rounded-lg text-xs font-semibold text-sub hover:text-main cursor-pointer">🖥️ 자동</button>
+              <button type="button" data-ui-theme="light" class="ui-theme-btn py-1.5 rounded-lg text-xs font-semibold text-sub hover:text-main cursor-pointer">☀️ 라이트</button>
+              <button type="button" data-ui-theme="dark" class="ui-theme-btn py-1.5 rounded-lg text-xs font-semibold bg-white/15 text-main cursor-pointer">🌙 다크</button>
+            </div>
+          </div>
+
+          <!-- 색상 팔레트 -->
+          <div class="p-4">
+            <div class="text-xs font-bold mb-2.5">색상</div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-palette="#ef5343" class="palette-btn flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/30 bg-white/10 text-xs font-semibold cursor-pointer">
+                <span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full bg-[#ef5343]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#10b981]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#3b82f6]"></span></span>
+                <span>토마토</span>
+              </button>
+              <button type="button" data-palette="#0ea5e9" class="palette-btn flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-xs font-semibold cursor-pointer">
+                <span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full bg-[#0ea5e9]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#14b8a6]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#818cf8]"></span></span>
+                <span>오션</span>
+              </button>
+              <button type="button" data-palette="#22c55e" class="palette-btn flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-xs font-semibold cursor-pointer">
+                <span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full bg-[#22c55e]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#f59e0b]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#06b6d4]"></span></span>
+                <span>말차</span>
+              </button>
+              <button type="button" data-palette="#a855f7" class="palette-btn flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-xs font-semibold cursor-pointer">
+                <span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full bg-[#a855f7]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#2dd4bf]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#ec4899]"></span></span>
+                <span>라벤더</span>
+              </button>
+              <button type="button" data-palette="#94a3b8" class="palette-btn flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-xs font-semibold cursor-pointer">
+                <span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full bg-[#475569]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#94a3b8]"></span><span class="w-3.5 h-3.5 rounded-full bg-[#e2e8f0]"></span></span>
+                <span>모노</span>
+              </button>
+              <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/10 bg-white/5 text-xs font-semibold cursor-pointer">
+                <input id="custom-accent-picker" type="color" value="#ef5343" class="w-4 h-4 rounded-full border-0 bg-transparent cursor-pointer" />
+                <span>직접 설정</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 나만의 배경 사진 적용 (요청 기능) -->
+          <div class="p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-bold">나만의 배경 사진</div>
+                <div class="text-[11px] text-sub">원하는 사진을 고르면 전체 화면 배경에 바로 적용돼요</div>
+              </div>
+              <button type="button" class="btn-reset-custom-bg text-[11px] text-sub hover:text-main underline cursor-pointer">초기화</button>
+            </div>
+            <label class="accent-bg w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+              <span>📷 사진 선택 및 적용</span>
+              <input type="file" accept="image/*" class="custom-bg-file-input hidden" />
+            </label>
+            <div>
+              <div class="flex justify-between text-[11px] text-sub mb-1">
+                <span>배경 어둡기</span>
+                <span class="dim-value-label font-bold text-main">38%</span>
+              </div>
+              <input type="range" min="0" max="85" value="38" class="bg-dim-slider w-full cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- 동기부여 명언 토글 -->
+          <label class="px-4 py-3.5 flex items-center justify-between cursor-pointer">
+            <span class="text-sm font-medium">동기부여 명언</span>
+            <input id="toggle-quotes" type="checkbox" checked class="sr-only peer" />
+            <div class="w-11 h-6 rounded-full bg-white/15 peer-checked:bg-[var(--accent)] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+
+          <!-- 나만의 명언 추가 -->
+          <div class="p-4">
+            <div class="text-sm font-bold mb-1">나만의 명언</div>
+            <p class="text-[11px] text-sub mb-2.5">힘이 되는 문장을 추가해 보세요. 타이머 아래에 번갈아 표시돼요.</p>
+            <div class="flex gap-2">
+              <input id="custom-quote-input" type="text" maxlength="80" placeholder="힘이 되는 문장..." class="flex-1 bg-white/5 border border-white/10 px-3.5 py-2 rounded-xl text-xs text-main focus:outline-none" />
+              <button id="btn-add-quote" type="button" class="bg-white/10 hover:bg-white/20 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0">+ 추가</button>
+            </div>
+          </div>
+
+          <!-- 휴식 아이디어 토글 -->
+          <label class="px-4 py-3.5 flex items-center justify-between cursor-pointer">
+            <div>
+              <div class="text-sm font-medium">휴식 아이디어</div>
+              <div class="text-[11px] text-sub">휴식 시간일 때 스트레칭·리프레시 팁 표시</div>
+            </div>
+            <input id="toggle-break-ideas" type="checkbox" checked class="sr-only peer" />
+            <div class="w-11 h-6 rounded-full bg-white/15 peer-checked:bg-[var(--accent)] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       모달 6: 방해금지 모드 모바일 OS 안내 모달
+       ======================================================================== -->
+  <div id="modal-dnd-guide" class="app-modal fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="modal-panel rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold">🌙 방해금지 모드 ON</h3>
+        <button type="button" data-close-modal class="setting-card p-1.5 rounded-xl text-sub hover:text-main cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="text-xs text-sub leading-relaxed mb-3">
+        현재 웹에서 <strong>화면 꺼짐 방지(Wake Lock)</strong>와 <strong>종료 알림음 무음 처리</strong>가 켜졌습니다. 스마트폰의 카톡·SNS 팝업 알림까지 막으려면 아래 제어센터 버튼을 함께 켜주세요!
+      </p>
+      <div class="space-y-2 mb-4 text-xs">
+        <div class="setting-card rounded-2xl p-3">
+          <div class="font-bold mb-0.5">🍎 아이폰 (iOS)</div>
+          <div class="text-sub">우측 상단 쓸어내리기 → <strong>집중 모드(초승달)</strong> 터치</div>
+        </div>
+        <div class="setting-card rounded-2xl p-3">
+          <div class="font-bold mb-0.5">🤖 갤럭시 / 안드로이드</div>
+          <div class="text-sub">상단바 두 번 쓸어내리기 → <strong>방해 금지(⛔)</strong> 터치</div>
+        </div>
+      </div>
+      <button type="button" data-close-modal class="accent-bg w-full py-2.5 rounded-xl text-xs font-bold cursor-pointer">확인</button>
+    </div>
+  </div>
+
+  <noscript><div style="position:fixed;inset:0;z-index:9999;background:#0b101d;color:#fff;display:grid;place-items:center;padding:24px;text-align:center">Focus Flow를 사용하려면 브라우저에서 JavaScript를 켜 주세요.</div></noscript>
+  <script>
+    /**
+     * ==========================================================================
+     * Focus Flow — Full-screen Pomodoro & Study Dashboard (Standalone JS)
+     * ==========================================================================
+     */
+    (() => {
+      const STORAGE_KEY = 'focusflow_fullscreen_v1';
+
+      // 기본 명언 & 휴식 아이디어
+      const DEFAULT_QUOTES = [
+        { text: '당신이 하루를 이끌든가, 하루가 당신을 끌고 가든가 둘 중 하나다.', author: 'Jim Rohn' },
+        { text: '작은 진전이 모여 큰 결과를 만든다. 지금 이 25분에 집중하자.', author: 'Focus Flow' },
+        { text: '미래를 예측하는 가장 좋은 방법은 미래를 창조하는 것이다.', author: 'Peter Drucker' },
+        { text: '시작이 반이다. 타이머를 누른 순간 이미 절반은 해냈다.', author: '아리스토텔레스' },
+        { text: '꾸준함은 재능을 이긴다. 오늘의 한 세션이 내일의 실력이 된다.', author: 'Focus Flow' }
+      ];
+
+      const BREAK_IDEAS = [
+        '먼 창밖을 20초간 바라보며 눈의 피로를 풀어주세요 👀',
+        '자리에서 일어나 기지개를 켜고 목과 어깨를 천천히 돌려보세요 🙆‍♂️',
+        '시원한 물 한 잔을 마시며 뇌에 수분을 공급해 주세요 💧',
+        '스마트폰 대신 심호흡 5번으로 머리를 맑게 비워보세요 🌿'
+      ];
+
+      // 기본 30일 후 날짜 계산
+      function getOffsetDateStr(offsetDays) {
+        const d = new Date();
+        d.setDate(d.getDate() + offsetDays);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      // 앱 전체 상태
+      const state = {
+        mode: 'focus', // 'focus' | 'short' | 'long'
+        isRunning: false,
+        isFlowtime: false,
+        totalSeconds: 25 * 60,
+        remainingSeconds: 25 * 60,
+        elapsedFlowSeconds: 0,
+        completedFocusInCycle: 0,
+        intervalId: null,
+        deadlineAt: null,
+        flowStartedAt: null,
+        lastRenderedSecond: null,
+        dndMode: false,
+        wakeLock: null,
+        statsTab: 'daily',
+        useDemoStats: false,
+        settings: {
+          focusMin: 25,
+          shortMin: 5,
+          longMin: 15,
+          longInterval: 4,
+          autoBreak: false,
+          autoFocus: false,
+          dailyGoal: 8,
+          showDday: true,
+          dayStartHour: 0,
+          uiTheme: 'dark',
+          accentColor: '#ef5343',
+          bgPreset: 'sakura',
+          customBgDataUrl: '',
+          bgDim: 38,
+          showQuotes: true,
+          showBreakIdeas: true,
+          savedTimers: [
+            { name: '국어 80분', focus: 80, short: 15, long: 30 }
+          ]
+        },
+        todos: [
+          { id: 't1', text: '오늘 핵심 개념 정리 및 복습하기', completed: false, pomodoros: 0 },
+          { id: 't2', text: '기출문제 1회분 풀고 오답 체크', completed: false, pomodoros: 0 }
+        ],
+        activeTodoId: 't1',
+        ddays: [
+          { id: 'd1', title: '목표 시험일', date: getOffsetDateStr(30) }
+        ],
+        activeDdayId: 'd1',
+        customQuotes: [],
+        quoteIdx: 0,
+        history: {} // { "YYYY-MM-DD": { sessions: 0, minutes: 0, logs: [] } }
+      };
+
+      // 원형 SVG 상수
+      const RING_RADIUS = 134;
+      const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+      // ------------------------------------------------------------------------
+      // 1. 유틸리티 및 스토리지 관리
+      // ------------------------------------------------------------------------
+      function getTodayKey() {
+        const now = new Date();
+        now.setHours(now.getHours() - (state.settings.dayStartHour || 0));
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      }
+
+      function formatDurationKo(mins) {
+        if (mins < 60) return `${mins}분`;
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
+      }
+
+      function showToast(msg) {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'glass-pill px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold text-main shadow-xl transition-all duration-300 opacity-0 -translate-y-2 text-center';
+        el.textContent = msg;
+        container.appendChild(el);
+        requestAnimationFrame(() => el.classList.remove('opacity-0', '-translate-y-2'));
+        setTimeout(() => {
+          el.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => el.remove(), 300);
+        }, 2600);
+      }
+
+      function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[ch]);
+      }
+
+      function clampNumber(value, min, max, fallback) {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      }
+
+      function saveState() {
+        try {
+          const payload = {
+            schemaVersion: 2,
+            settings: state.settings,
+            todos: state.todos,
+            activeTodoId: state.activeTodoId,
+            ddays: state.ddays,
+            activeDdayId: state.activeDdayId,
+            completedFocusInCycle: state.completedFocusInCycle,
+            customQuotes: state.customQuotes,
+            history: state.history
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+          console.warn('저장 용량 초과 또는 스토리지 오류:', e);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return;
+          if (parsed.settings && typeof parsed.settings === 'object') {
+            state.settings = { ...state.settings, ...parsed.settings };
+            state.settings.focusMin = clampNumber(state.settings.focusMin, 1, 180, 25);
+            state.settings.shortMin = clampNumber(state.settings.shortMin, 1, 60, 5);
+            state.settings.longMin = clampNumber(state.settings.longMin, 1, 90, 15);
+            state.settings.longInterval = clampNumber(state.settings.longInterval, 2, 10, 4);
+            state.settings.dailyGoal = clampNumber(state.settings.dailyGoal, 1, 20, 8);
+            state.settings.bgDim = clampNumber(state.settings.bgDim, 0, 85, 38);
+            state.settings.dayStartHour = [0, 3, 4, 6].includes(Number(state.settings.dayStartHour)) ? Number(state.settings.dayStartHour) : 0;
+            if (!/^#[0-9a-f]{6}$/i.test(state.settings.accentColor)) state.settings.accentColor = '#ef5343';
+            if (!Array.isArray(state.settings.savedTimers)) state.settings.savedTimers = [];
+          }
+          if (Array.isArray(parsed.todos)) state.todos = parsed.todos.filter(t => t && typeof t.id === 'string' && typeof t.text === 'string').slice(0, 500);
+          if (parsed.activeTodoId !== undefined) state.activeTodoId = parsed.activeTodoId;
+          if (Array.isArray(parsed.ddays)) state.ddays = parsed.ddays.filter(d => d && typeof d.id === 'string' && typeof d.title === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).slice(0, 100);
+          if (parsed.activeDdayId) state.activeDdayId = parsed.activeDdayId;
+          if (parsed.completedFocusInCycle !== undefined) state.completedFocusInCycle = clampNumber(parsed.completedFocusInCycle, 0, 100000, 0);
+          if (Array.isArray(parsed.customQuotes)) state.customQuotes = parsed.customQuotes.filter(q => q && typeof q.text === 'string' && typeof q.author === 'string').slice(0, 200);
+          state.quoteIdx = clampNumber(state.quoteIdx, 0, 100000, 0);
+          if (parsed.history && typeof parsed.history === 'object' && !Array.isArray(parsed.history)) state.history = parsed.history;
+        } catch (e) {
+          console.warn('데이터 불러오기 오류:', e);
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 2. 60개 방사형 눈금 초기화 및 SVG 진행률 업데이트
+      // ------------------------------------------------------------------------
+      function buildClockTicks() {
+        const group = document.getElementById('timer-ticks-group');
+        group.innerHTML = '';
+        for (let i = 0; i < 60; i++) {
+          const angle = i * 6;
+          const isMajor = i % 5 === 0;
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('x1', '170');
+          line.setAttribute('y1', isMajor ? '14' : '18');
+          line.setAttribute('x2', '170');
+          line.setAttribute('y2', '26');
+          line.setAttribute('stroke', 'var(--accent)');
+          line.setAttribute('stroke-width', isMajor ? '2.2' : '1.3');
+          line.setAttribute('stroke-linecap', 'round');
+          line.setAttribute('opacity', isMajor ? '0.85' : '0.45');
+          line.setAttribute('transform', `rotate(${angle} 170 170)`);
+          group.appendChild(line);
+        }
+
+        const ring = document.getElementById('timer-progress-ring');
+        ring.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
+      }
+
+      function updateRingProgress(ratio) {
+        const clamped = Math.max(0, Math.min(1, ratio));
+        const ring = document.getElementById('timer-progress-ring');
+        const handle = document.getElementById('timer-handle-group');
+
+        ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - clamped);
+
+        // 손잡이 좌표 회전 계산 (12시 방향 시작 시계방향)
+        const rad = (clamped * 360 - 90) * (Math.PI / 180);
+        const hx = 170 + RING_RADIUS * Math.cos(rad);
+        const hy = 170 + RING_RADIUS * Math.sin(rad);
+        handle.setAttribute('transform', `translate(${hx.toFixed(2)}, ${hy.toFixed(2)})`);
+      }
+
+      // ------------------------------------------------------------------------
+      // 3. 배경 파티클 캔버스 (벚꽃 / 빗방울 / 별빛)
+      // ------------------------------------------------------------------------
+      let particles = [];
+      function initAmbientCanvas() {
+        const canvas = document.getElementById('bg-ambient-canvas');
+        const ctx = canvas.getContext('2d');
+
+        function resize() {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        particles = Array.from({ length: 34 }, () => ({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: 2 + Math.random() * 4.5,
+          vx: -0.4 + Math.random() * 0.8,
+          vy: 0.4 + Math.random() * 1.1,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.03,
+          alpha: 0.35 + Math.random() * 0.5
+        }));
+
+        function animate() {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const preset = state.settings.bgPreset;
+          const hasCustomImg = Boolean(state.settings.customBgDataUrl);
+
+          if (!hasCustomImg && preset !== 'minimal') {
+            particles.forEach(p => {
+              if (preset === 'rainy') {
+                p.y += p.vy * 6.5;
+                p.x -= 0.8;
+                ctx.strokeStyle = `rgba(186, 230, 253, ${p.alpha * 0.55})`;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(p.x - 2, p.y + 14);
+                ctx.stroke();
+              } else if (preset === 'sakura') {
+                p.y += p.vy;
+                p.x += p.vx + Math.sin(p.y * 0.01) * 0.4;
+                p.rot += p.vRot;
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rot);
+                ctx.fillStyle = `rgba(255, 192, 203, ${p.alpha})`;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, p.r * 1.3, p.r * 0.75, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              } else {
+                // 따뜻한 빛 입자
+                p.y -= p.vy * 0.35;
+                p.x += Math.sin(p.y * 0.015) * 0.3;
+                ctx.fillStyle = `rgba(253, 224, 71, ${p.alpha * 0.45})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * 0.65, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              if (p.y > canvas.height + 20) { p.y = -15; p.x = Math.random() * canvas.width; }
+              if (p.y < -20) { p.y = canvas.height + 15; p.x = Math.random() * canvas.width; }
+              if (p.x < -20) p.x = canvas.width + 15;
+              if (p.x > canvas.width + 20) p.x = -15;
+            });
+          }
+          requestAnimationFrame(animate);
+        }
+        animate();
+      }
+
+      // ------------------------------------------------------------------------
+      // 4. 테마, 색상, 배경 이미지 적용
+      // ------------------------------------------------------------------------
+      function applyVisualSettings() {
+        const s = state.settings;
+
+        // UI 라이트/다크
+        let isLight = s.uiTheme === 'light';
+        if (s.uiTheme === 'auto') {
+          isLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        }
+        document.body.classList.toggle('ui-light', isLight);
+
+        // 포인트 컬러
+        document.documentElement.style.setProperty('--accent', s.accentColor);
+        document.documentElement.style.setProperty('--accent-hover', s.accentColor);
+        document.documentElement.style.setProperty('--accent-glow', `${s.accentColor}73`);
+
+        // 배경 어둡기
+        document.documentElement.style.setProperty('--bg-dim', (s.bgDim / 100).toFixed(2));
+        document.querySelectorAll('.bg-dim-slider').forEach(el => { el.value = s.bgDim; });
+        document.querySelectorAll('.dim-value-label').forEach(el => { el.textContent = `${s.bgDim}%`; });
+
+        // 배경 그라데이션 & 커스텀 이미지
+        const gradLayer = document.getElementById('bg-gradient-layer');
+        const imgLayer = document.getElementById('bg-custom-image-layer');
+        const grads = {
+          sakura: 'radial-gradient(circle at 50% 22%, #193154 0%, #0b1426 58%, #060913 100%)',
+          rainy: 'linear-gradient(155deg, #1e293b 0%, #0f172a 60%, #070b14 100%)',
+          study: 'radial-gradient(circle at 30% 25%, #4a2c18 0%, #1d130c 60%, #0d0805 100%)',
+          sunset: 'linear-gradient(160deg, #3a1c38 0%, #7d2f38 52%, #1b1124 100%)',
+          minimal: '#0b0d12'
+        };
+        gradLayer.style.background = grads[s.bgPreset] || grads.sakura;
+
+        if (s.customBgDataUrl) {
+          imgLayer.style.backgroundImage = `url("${s.customBgDataUrl}")`;
+          imgLayer.style.opacity = '1';
+        } else {
+          imgLayer.style.opacity = '0';
+        }
+
+        // UI 테마 버튼 하이라이트
+        document.querySelectorAll('.ui-theme-btn').forEach(btn => {
+          const active = btn.dataset.uiTheme === s.uiTheme;
+          btn.classList.toggle('bg-white/15', active);
+          btn.classList.toggle('text-main', active);
+          btn.classList.toggle('text-sub', !active);
+        });
+
+        // 설정창 숫자 & 토글 동기화
+        document.getElementById('set-focus-val').textContent = s.focusMin;
+        document.getElementById('set-short-val').textContent = s.shortMin;
+        document.getElementById('set-long-val').textContent = s.longMin;
+        document.getElementById('set-interval-val').textContent = s.longInterval;
+        document.getElementById('set-goal-val').textContent = s.dailyGoal;
+        document.getElementById('toggle-auto-break').checked = s.autoBreak;
+        document.getElementById('toggle-auto-focus').checked = s.autoFocus;
+        document.getElementById('toggle-show-dday').checked = s.showDday;
+        document.getElementById('select-day-start').value = String(s.dayStartHour);
+        document.getElementById('toggle-quotes').checked = s.showQuotes;
+        document.getElementById('toggle-break-ideas').checked = s.showBreakIdeas;
+
+        // 한 사이클 소요 시간 계산
+        const cycleMins = (s.focusMin * s.longInterval) + (s.shortMin * Math.max(0, s.longInterval - 1)) + s.longMin;
+        const ch = Math.floor(cycleMins / 60);
+        const cm = cycleMins % 60;
+        document.getElementById('cycle-duration-text').textContent = ch > 0 ? `${ch}h ${cm}m` : `${cm}m`;
+
+        // 프리셋 비율 배지
+        document.getElementById('preset-ratio-badge').textContent = state.isFlowtime
+          ? 'Flowtime'
+          : `${s.focusMin}/${s.shortMin}`;
+
+        renderDdayUI();
+        renderQuoteUI();
+        renderSavedTimers();
+      }
+
+      // 이미지 압축 후 localStorage에 안전하게 저장
+      function handleCustomImageUpload(file) {
+        if (!file) return;
+        if (!file.type || !file.type.startsWith('image/')) {
+          showToast('이미지 파일만 선택할 수 있어요.');
+          return;
+        }
+        if (file.size > 12 * 1024 * 1024) {
+          showToast('이미지는 12MB 이하 파일을 선택해 주세요.');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            state.settings.customBgDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            saveState();
+            applyVisualSettings();
+            showToast('🖼️ 나만의 배경 사진이 적용되었습니다!');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // ------------------------------------------------------------------------
+      // 5. 타이머 엔진 & 몰입 모드(Focus Hide)
+      // ------------------------------------------------------------------------
+      function formatTimeMMSS(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function playChime() {
+        if (state.dndMode) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.14);
+            gain.gain.setValueAtTime(0.001, now + i * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.14 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 1.2);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.14);
+            osc.stop(now + i * 0.14 + 1.25);
+          });
+        } catch (_) {}
+      }
+
+      function updateTimerUI() {
+        const displaySec = state.isFlowtime ? state.elapsedFlowSeconds : state.remainingSeconds;
+        const formatted = formatTimeMMSS(displaySec);
+        document.getElementById('timer-time-display').textContent = formatted;
+
+        const phaseMap = { focus: '집중', short: '짧은 휴식', long: '긴 휴식' };
+        const phaseLabel = state.isFlowtime ? 'Flowtime 집중' : phaseMap[state.mode];
+        document.getElementById('timer-phase-label').textContent = phaseLabel;
+        document.title = state.isRunning ? `[${formatted}] ${phaseLabel}` : `${formatted} — Focus Flow`;
+
+        // 원형 링 진행률
+        if (state.isFlowtime) {
+          const flowRatio = (state.elapsedFlowSeconds % 3600) / 3600;
+          updateRingProgress(flowRatio);
+        } else {
+          const ratio = state.totalSeconds > 0
+            ? (state.totalSeconds - state.remainingSeconds) / state.totalSeconds
+            : 1;
+          updateRingProgress(ratio);
+        }
+
+        // 시작/일시정지 버튼 및 몰입 모드 전환
+        const btnLabel = document.getElementById('btn-start-pause-label');
+        const iconPlay = document.getElementById('icon-play');
+        const iconPause = document.getElementById('icon-pause');
+
+        if (state.isRunning) {
+          document.body.classList.add('focus-immersion');
+          btnLabel.textContent = '일시정지';
+          iconPlay.classList.add('hidden');
+          iconPause.classList.remove('hidden');
+        } else {
+          document.body.classList.remove('focus-immersion');
+          btnLabel.textContent = '시작';
+          iconPlay.classList.remove('hidden');
+          iconPause.classList.add('hidden');
+        }
+
+        // 사이클 점 업데이트
+        const interval = state.settings.longInterval || 4;
+        const dotsRow = document.getElementById('cycle-dots-row');
+        dotsRow.innerHTML = '';
+        for (let i = 0; i < interval; i++) {
+          const dot = document.createElement('span');
+          const isCurrent = i === (state.completedFocusInCycle % interval);
+          const isDone = i < (state.completedFocusInCycle % interval);
+          dot.className = isCurrent ? 'w-4 h-1.5 rounded-full transition-all' : 'w-1.5 h-1.5 rounded-full transition-all';
+          dot.style.backgroundColor = (isCurrent || isDone) ? 'var(--accent)' : 'rgba(255,255,255,0.28)';
+          dotsRow.appendChild(dot);
+        }
+
+        // 하단 상태 바 (오늘 0/8 도트, 스트릭, Lv)
+        const todayKey = getTodayKey();
+        const todayData = state.history[todayKey] || { sessions: 0, minutes: 0 };
+        const goal = state.settings.dailyGoal || 8;
+        document.getElementById('daily-goal-text').textContent = `${todayData.sessions}/${goal}`;
+
+        const dotsWrap = document.getElementById('daily-goal-dots');
+        dotsWrap.innerHTML = '';
+        const visibleDots = Math.min(goal, 10);
+        for (let i = 0; i < visibleDots; i++) {
+          const d = document.createElement('span');
+          d.className = 'w-1.5 h-1.5 rounded-full';
+          if (i < todayData.sessions) {
+            d.style.backgroundColor = 'var(--accent)';
+          } else {
+            d.classList.add('border', 'border-white/40');
+          }
+          dotsWrap.appendChild(d);
+        }
+
+        // 누적 세션 기반 레벨 및 스트릭
+        const totalSessionsAllTime = Object.values(state.history).reduce((acc, cur) => acc + (cur.sessions || 0), 0);
+        const lv = Math.floor(totalSessionsAllTime / 5) + 1;
+        document.getElementById('level-badge').textContent = `Lv ${lv}`;
+        document.getElementById('streak-count-badge').textContent = calculateStreak(state.history);
+
+        // 중앙 현재 할 일 배지
+        const activeTodo = state.todos.find(t => t.id === state.activeTodoId && !t.completed);
+        document.getElementById('center-active-task-btn').textContent = activeTodo
+          ? `🎯 ${activeTodo.text}`
+          : '집중할 할 일 선택하기';
+      }
+
+      function switchTimerMode(newMode) {
+        pauseTimer();
+        state.isFlowtime = false;
+        state.mode = newMode;
+
+        document.querySelectorAll('.mode-pill').forEach(pill => {
+          const active = pill.dataset.mode === newMode;
+          pill.classList.toggle('bg-white/15', active);
+          pill.classList.toggle('text-main', active);
+          pill.classList.toggle('shadow-sm', active);
+          pill.classList.toggle('text-sub', !active);
+        });
+
+        const minMap = {
+          focus: state.settings.focusMin,
+          short: state.settings.shortMin,
+          long: state.settings.longMin
+        };
+        state.totalSeconds = (minMap[newMode] || 25) * 60;
+        state.remainingSeconds = state.totalSeconds;
+        renderQuoteUI();
+        updateTimerUI();
+      }
+
+      function recordFocusSession(minutesEarned) {
+        if (minutesEarned <= 0) return;
+        const key = getTodayKey();
+        if (!state.history[key]) state.history[key] = { sessions: 0, minutes: 0, logs: [] };
+        if (!Array.isArray(state.history[key].logs)) state.history[key].logs = [];
+
+        const now = new Date();
+        const activeTodo = state.todos.find(t => t.id === state.activeTodoId);
+        state.history[key].sessions += 1;
+        state.history[key].minutes += minutesEarned;
+        state.history[key].logs.unshift({
+          time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+          hour: now.getHours(),
+          minutes: minutesEarned,
+          task: activeTodo ? activeTodo.text : '자유 집중 세션'
+        });
+
+        if (activeTodo) {
+          activeTodo.pomodoros = (activeTodo.pomodoros || 0) + 1;
+        }
+        saveState();
+      }
+
+      function handleSessionComplete() {
+        pauseTimer();
+        playChime();
+
+        if (state.mode === 'focus') {
+          recordFocusSession(state.settings.focusMin);
+          state.completedFocusInCycle += 1;
+          saveState();
+          showToast(`🎉 ${state.settings.focusMin}분 집중 완료! 🍅 +1 적립`);
+
+          const nextBreak = (state.completedFocusInCycle % state.settings.longInterval === 0) ? 'long' : 'short';
+          switchTimerMode(nextBreak);
+          if (state.settings.autoBreak) startTimer();
+        } else {
+          showToast('☕ 휴식 끝! 다시 집중을 시작해 볼까요?');
+          switchTimerMode('focus');
+          if (state.settings.autoFocus) startTimer();
+        }
+      }
+
+      function tickTimer() {
+        if (!state.isRunning) return;
+        if (state.isFlowtime) {
+          const elapsed = Math.max(0, Math.floor((Date.now() - state.flowStartedAt) / 1000));
+          if (elapsed !== state.elapsedFlowSeconds) {
+            state.elapsedFlowSeconds = elapsed;
+            updateTimerUI();
+          }
+          return;
+        }
+        const remaining = Math.max(0, Math.ceil((state.deadlineAt - Date.now()) / 1000));
+        if (remaining !== state.remainingSeconds) {
+          state.remainingSeconds = remaining;
+          updateTimerUI();
+        }
+        if (remaining <= 0) handleSessionComplete();
+      }
+
+      function startTimer() {
+        if (state.isRunning) return;
+        if (!state.isFlowtime && state.remainingSeconds <= 0) {
+          handleSessionComplete();
+          return;
+        }
+        state.isRunning = true;
+        if (state.isFlowtime) {
+          state.flowStartedAt = Date.now() - state.elapsedFlowSeconds * 1000;
+        } else {
+          state.deadlineAt = Date.now() + state.remainingSeconds * 1000;
+        }
+        state.lastRenderedSecond = null;
+        updateTimerUI();
+        state.intervalId = setInterval(tickTimer, 250);
+      }
+
+      function pauseTimer() {
+        if (state.isRunning) {
+          if (state.isFlowtime && state.flowStartedAt) {
+            state.elapsedFlowSeconds = Math.max(0, Math.floor((Date.now() - state.flowStartedAt) / 1000));
+          } else if (state.deadlineAt) {
+            state.remainingSeconds = Math.max(0, Math.ceil((state.deadlineAt - Date.now()) / 1000));
+          }
+        }
+        state.isRunning = false;
+        state.deadlineAt = null;
+        state.flowStartedAt = null;
+        if (state.intervalId) {
+          clearInterval(state.intervalId);
+          state.intervalId = null;
+        }
+        updateTimerUI();
+      }
+
+      function resetTimer() {
+        if (state.isRunning) pauseTimer();
+        if (state.isFlowtime && state.elapsedFlowSeconds >= 60) {
+          const mins = Math.floor(state.elapsedFlowSeconds / 60);
+          recordFocusSession(mins);
+          showToast(`⏱️ Flowtime ${mins}분 집중이 기록되었습니다!`);
+        }
+        pauseTimer();
+        state.elapsedFlowSeconds = 0;
+        state.remainingSeconds = state.totalSeconds;
+        updateTimerUI();
+      }
+
+      // ------------------------------------------------------------------------
+      // 6. 디데이(D-Day) 관리 및 상단 배지 렌더링
+      // ------------------------------------------------------------------------
+      function calcDdayDiff(targetDateStr) {
+        const now = new Date();
+        const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const [y, m, d] = targetDateStr.split('-').map(Number);
+        const targetMidnight = new Date(y, m - 1, d);
+        const diffDays = Math.round((targetMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+        if (diffDays === 0) return 'D-Day';
+        return diffDays > 0 ? `D-${diffDays}` : `D+${Math.abs(diffDays)}`;
+      }
+
+      function renderDdayUI() {
+        const badge = document.getElementById('top-dday-badge');
+        if (!state.settings.showDday || state.ddays.length === 0) {
+          badge.classList.add('hidden');
+        } else {
+          badge.classList.remove('hidden');
+          const active = state.ddays.find(d => d.id === state.activeDdayId) || state.ddays[0];
+          state.activeDdayId = active.id;
+          document.getElementById('top-dday-title').textContent = active.title;
+          document.getElementById('top-dday-count').textContent = calcDdayDiff(active.date);
+        }
+
+        const list = document.getElementById('dday-list-container');
+        list.innerHTML = '';
+        state.ddays.forEach(item => {
+          const isSelected = item.id === state.activeDdayId;
+          const row = document.createElement('div');
+          row.className = `setting-card rounded-2xl p-3.5 flex items-center justify-between gap-2 transition-all ${isSelected ? 'border-[var(--accent)]' : ''}`;
+          row.innerHTML = `
+            <button type="button" class="flex-1 text-left flex items-center gap-2.5 cursor-pointer min-w-0">
+              <span class="text-sm">${isSelected ? '★' : '☆'}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${escapeHTML(item.title)}</div>
+                <div class="text-[11px] text-sub">${escapeHTML(item.date)}</div>
+              </div>
+            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-white/10 tabular-nums" style="color: var(--accent);">${calcDdayDiff(item.date)}</span>
+              ${state.ddays.length > 1 ? `<button type="button" class="del-dday-btn text-sub hover:text-red-400 p-1 cursor-pointer" title="삭제">✕</button>` : ''}
+            </div>
+          `;
+          row.querySelector('button').addEventListener('click', () => {
+            state.activeDdayId = item.id;
+            saveState();
+            renderDdayUI();
+            showToast(`📅 상단 디데이가 '${item.title}'(으)로 변경되었습니다.`);
+          });
+          const delBtn = row.querySelector('.del-dday-btn');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              state.ddays = state.ddays.filter(d => d.id !== item.id);
+              saveState();
+              renderDdayUI();
+            });
+          }
+          list.appendChild(row);
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 7. 할 일(To-Do) 렌더링
+      // ------------------------------------------------------------------------
+      function renderTodos() {
+        const container = document.getElementById('todo-list-container');
+        container.innerHTML = '';
+
+        const doneCount = state.todos.filter(t => t.completed).length;
+        document.getElementById('todo-summary-text').textContent = `${doneCount} / ${state.todos.length} 완료`;
+
+        if (state.todos.length === 0) {
+          container.innerHTML = `<div class="text-center text-xs text-sub py-10">할 일을 추가하고 집중 목표를 선택해 보세요!</div>`;
+          updateTimerUI();
+          return;
+        }
+
+        state.todos.forEach(todo => {
+          const isActive = todo.id === state.activeTodoId && !todo.completed;
+          const card = document.createElement('div');
+          card.className = `setting-card rounded-2xl p-3 flex items-center justify-between gap-2.5 transition-all cursor-pointer ${isActive ? 'border-[var(--accent)] bg-white/10' : ''}`;
+
+          card.innerHTML = `
+            <div class="flex items-center gap-2.5 flex-1 min-w-0">
+              <input type="checkbox" ${todo.completed ? 'checked' : ''} class="todo-chk w-4 h-4 rounded accent-[var(--accent)] cursor-pointer shrink-0" />
+              <span class="text-sm truncate ${todo.completed ? 'line-through text-mute' : 'font-medium'}">${escapeHTML(todo.text)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${todo.pomodoros > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10">🍅 ${todo.pomodoros}</span>` : ''}
+              ${isActive ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full accent-bg">집중 중</span>` : ''}
+              <button type="button" class="todo-del text-sub hover:text-red-400 p-1 cursor-pointer" title="삭제">✕</button>
+            </div>
+          `;
+
+          card.addEventListener('click', (e) => {
+            if (e.target.classList.contains('todo-chk') || e.target.classList.contains('todo-del')) return;
+            if (!todo.completed) {
+              state.activeTodoId = todo.id;
+              saveState();
+              renderTodos();
+              updateTimerUI();
+            }
+          });
+
+          card.querySelector('.todo-chk').addEventListener('change', (e) => {
+            todo.completed = e.target.checked;
+            if (todo.completed && state.activeTodoId === todo.id) {
+              const next = state.todos.find(t => !t.completed);
+              state.activeTodoId = next ? next.id : null;
+            }
+            saveState();
+            renderTodos();
+            updateTimerUI();
+          });
+
+          card.querySelector('.todo-del').addEventListener('click', () => {
+            state.todos = state.todos.filter(t => t.id !== todo.id);
+            saveState();
+            renderTodos();
+            updateTimerUI();
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 8. 명언 & 휴식 아이디어 렌더링
+      // ------------------------------------------------------------------------
+      function renderQuoteUI() {
+        const box = document.getElementById('quote-container');
+        if (!state.settings.showQuotes) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+
+        if (state.mode !== 'focus' && state.settings.showBreakIdeas) {
+          const tip = BREAK_IDEAS[state.quoteIdx % BREAK_IDEAS.length];
+          document.getElementById('quote-text').textContent = tip;
+          document.getElementById('quote-author').textContent = '휴식 아이디어';
+          return;
+        }
+
+        const allQuotes = [...state.customQuotes, ...DEFAULT_QUOTES];
+        const q = allQuotes[state.quoteIdx % allQuotes.length];
+        document.getElementById('quote-text').textContent = q.text;
+        document.getElementById('quote-author').textContent = q.author;
+      }
+
+      function renderSavedTimers() {
+        const wrap = document.getElementById('saved-timers-list');
+        wrap.innerHTML = '';
+        state.settings.savedTimers.forEach((item, idx) => {
+          const chip = document.createElement('div');
+          chip.className = 'inline-flex items-center gap-1.5 bg-white/10 px-2.5 py-1 rounded-full text-xs';
+          chip.innerHTML = `
+            <button type="button" class="font-semibold hover:underline cursor-pointer">${escapeHTML(item.name)} (${item.focus}/${item.short})</button>
+            <button type="button" class="del-saved-timer text-sub hover:text-red-400 cursor-pointer">×</button>
+          `;
+          chip.querySelector('button').addEventListener('click', () => {
+            state.settings.focusMin = item.focus;
+            state.settings.shortMin = item.short;
+            state.settings.longMin = item.long || 15;
+            saveState();
+            applyVisualSettings();
+            switchTimerMode('focus');
+            showToast(`⏱️ '${item.name}' 프리셋이 적용되었습니다.`);
+          });
+          chip.querySelector('.del-saved-timer').addEventListener('click', () => {
+            state.settings.savedTimers.splice(idx, 1);
+            saveState();
+            renderSavedTimers();
+          });
+          wrap.appendChild(chip);
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 9. 공부량 통계 (일간 / 주간 / 한달 30일) 렌더링
+      // ------------------------------------------------------------------------
+      function buildDemoHistory() {
+        const demo = {};
+        const pattern = [50, 75, 0, 100, 125, 50, 150, 25, 0, 75, 100, 125, 50, 75, 175, 100, 0, 50, 125, 150, 75, 100, 50, 0, 125, 150, 100, 75, 125, 100];
+        for (let i = 29; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const mins = pattern[29 - i];
+          const sessions = Math.round(mins / 25);
+          const logs = i === 0 ? [
+            { time: '09:30', hour: 9, minutes: 25, task: '알고리즘 기출 풀이' },
+            { time: '14:15', hour: 14, minutes: 25, task: '전공 필기 노트 복습' },
+            { time: '19:40', hour: 19, minutes: 50, task: '모의고사 오답 정리' }
+          ] : [];
+          demo[key] = { sessions, minutes: mins, logs };
+        }
+        return demo;
+      }
+
+      function calculateStreak(hist) {
+        let streak = 0;
+        const d = new Date();
+        d.setHours(d.getHours() - (state.settings.dayStartHour || 0));
+        const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        if ((hist[fmt(d)]?.sessions || 0) === 0) d.setDate(d.getDate() - 1);
+        while ((hist[fmt(d)]?.sessions || 0) > 0) {
+          streak += 1;
+          d.setDate(d.getDate() - 1);
+        }
+        return streak;
+      }
+
+      function renderStatsModal() {
+        const hist = state.useDemoStats ? buildDemoHistory() : state.history;
+        const demoBtn = document.getElementById('btn-toggle-demo-stats');
+        demoBtn.classList.toggle('accent-bg', state.useDemoStats);
+        demoBtn.textContent = state.useDemoStats ? '📊 내 실제 기록 보기' : '✨ 샘플 기록 보기';
+
+        document.querySelectorAll('.stats-tab-btn').forEach(b => {
+          const active = b.dataset.statsTab === state.statsTab;
+          b.classList.toggle('accent-bg', active);
+          b.classList.toggle('text-sub', !active);
+        });
+
+        ['daily', 'weekly', 'monthly'].forEach(t => {
+          document.getElementById(`stats-panel-${t}`).classList.toggle('hidden', state.statsTab !== t);
+        });
+
+        const fmtKey = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+
+        if (state.statsTab === 'daily') {
+          const todayRec = hist[getTodayKey()] || { sessions: 0, minutes: 0, logs: [] };
+          todayRec.sessions = clampNumber(todayRec.sessions, 0, 100000, 0);
+          todayRec.minutes = clampNumber(todayRec.minutes, 0, 10000000, 0);
+          document.getElementById('stat-k1-label').textContent = '오늘 공부량';
+          document.getElementById('stat-k1-val').textContent = formatDurationKo(todayRec.minutes);
+          document.getElementById('stat-k2-label').textContent = '완료 세션';
+          document.getElementById('stat-k2-val').textContent = `${todayRec.sessions}회`;
+          document.getElementById('stat-k3-label').textContent = '연속 스트릭';
+          document.getElementById('stat-k3-val').textContent = `${calculateStreak(hist)}일`;
+
+          const blocks = [
+            { label: '새벽', mins: 0 },
+            { label: '오전', mins: 0 },
+            { label: '오후', mins: 0 },
+            { label: '밤', mins: 0 }
+          ];
+          const logs = todayRec.logs || [];
+          if (logs.length > 0) {
+            logs.forEach(l => {
+              const h = l.hour ?? 12;
+              if (h < 6) blocks[0].mins += l.minutes;
+              else if (h < 12) blocks[1].mins += l.minutes;
+              else if (h < 18) blocks[2].mins += l.minutes;
+              else blocks[3].mins += l.minutes;
+            });
+          } else {
+            blocks[2].mins = todayRec.minutes;
+          }
+
+          const maxB = Math.max(50, ...blocks.map(b => b.mins));
+          const chart = document.getElementById('chart-daily-blocks');
+          chart.innerHTML = '';
+          blocks.forEach(b => {
+            const pct = b.mins === 0 ? 6 : Math.max(14, Math.round((b.mins / maxB) * 100));
+            chart.innerHTML += `
+              <div class="flex flex-col items-center justify-end h-full gap-1">
+                <span class="text-[10px] font-bold text-sub tabular-nums">${b.mins > 0 ? b.mins + '분' : ''}</span>
+                <div class="w-full max-w-[40px] h-16 rounded-xl bg-white/10 flex items-end p-0.5">
+                  <div class="w-full rounded-lg transition-all" style="height:${pct}%; background-color:${b.mins > 0 ? 'var(--accent)' : 'transparent'}"></div>
+                </div>
+                <span class="text-[11px] font-semibold text-sub">${b.label}</span>
+              </div>`;
+          });
+
+          document.getElementById('daily-log-badge').textContent = `${logs.length}건`;
+          const logWrap = document.getElementById('daily-logs-list');
+          logWrap.innerHTML = logs.length === 0
+            ? `<div class="text-xs text-mute text-center py-3">오늘 완료된 세션 로그가 아직 없습니다.</div>`
+            : logs.map(l => `
+              <div class="flex items-center justify-between text-xs bg-white/5 px-3 py-2 rounded-xl">
+                <span class="truncate"><strong style="color:var(--accent)" class="mr-2 tabular-nums">${escapeHTML(l.time)}</strong>${escapeHTML(l.task)}</span>
+                <span class="font-bold text-sub shrink-0 ml-2">+${l.minutes}분 🍅</span>
+              </div>`).join('');
+        } else if (state.statsTab === 'weekly') {
+          const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+          let sumM = 0, sumS = 0;
+          const items = [];
+          for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const rec = hist[fmtKey(d)] || { sessions: 0, minutes: 0 };
+            sumM += rec.minutes;
+            sumS += rec.sessions;
+            items.push({ label: i === 0 ? '오늘' : dayNames[d.getDay()], mins: rec.minutes });
+          }
+          document.getElementById('stat-k1-label').textContent = '주간 총 공부량';
+          document.getElementById('stat-k1-val').textContent = formatDurationKo(sumM);
+          document.getElementById('stat-k2-label').textContent = '주간 완료 세션';
+          document.getElementById('stat-k2-val').textContent = `${sumS}회`;
+          document.getElementById('stat-k3-label').textContent = '일평균 공부';
+          document.getElementById('stat-k3-val').textContent = formatDurationKo(Math.round(sumM / 7));
+
+          const maxW = Math.max(60, ...items.map(x => x.mins));
+          const chart = document.getElementById('chart-weekly-bars');
+          chart.innerHTML = '';
+          items.forEach(x => {
+            const pct = x.mins === 0 ? 6 : Math.max(12, Math.round((x.mins / maxW) * 100));
+            chart.innerHTML += `
+              <div class="flex flex-col items-center justify-end h-full gap-1">
+                <span class="text-[10px] font-bold text-sub tabular-nums">${x.mins > 0 ? x.mins + 'm' : ''}</span>
+                <div class="w-full max-w-[28px] h-24 rounded-xl bg-white/10 flex items-end p-0.5">
+                  <div class="w-full rounded-lg transition-all" style="height:${pct}%; background-color:${x.mins > 0 ? 'var(--accent)' : 'transparent'}"></div>
+                </div>
+                <span class="text-[11px] font-semibold text-sub">${x.label}</span>
+              </div>`;
+          });
+        } else {
+          let sumM = 0, sumS = 0, activeDays = 0;
+          const grid = document.getElementById('chart-monthly-heatmap');
+          grid.innerHTML = '';
+          for (let i = 29; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const k = fmtKey(d);
+            const rec = hist[k] || { sessions: 0, minutes: 0 };
+            sumM += rec.minutes;
+            sumS += rec.sessions;
+            if (rec.minutes > 0) activeDays += 1;
+
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = 'aspect-square rounded-lg text-[10px] font-bold flex items-center justify-center cursor-pointer transition-transform hover:scale-105 tabular-nums';
+            if (rec.minutes === 0) {
+              cell.style.background = 'rgba(255,255,255,0.08)';
+              cell.style.color = 'var(--text-mute)';
+            } else {
+              cell.style.backgroundColor = 'var(--accent)';
+              cell.style.color = '#fff';
+              cell.style.opacity = rec.minutes < 50 ? '0.45' : rec.minutes < 100 ? '0.75' : '1';
+            }
+            cell.textContent = d.getDate();
+            const info = `${k} — ${formatDurationKo(rec.minutes)} (${rec.sessions}세션)`;
+            cell.addEventListener('click', () => {
+              document.getElementById('monthly-cell-info').textContent = info;
+            });
+            grid.appendChild(cell);
+          }
+          document.getElementById('stat-k1-label').textContent = '한달 총 공부량';
+          document.getElementById('stat-k1-val').textContent = formatDurationKo(sumM);
+          document.getElementById('stat-k2-label').textContent = '한달 완료 세션';
+          document.getElementById('stat-k2-val').textContent = `${sumS}회`;
+          document.getElementById('stat-k3-label').textContent = '출석 일수';
+          document.getElementById('stat-k3-val').textContent = `${activeDays}/30일`;
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 10. 방해금지 모드 & 전체화면 제어
+      // ------------------------------------------------------------------------
+      async function toggleDndMode() {
+        state.dndMode = !state.dndMode;
+        const btn = document.getElementById('dock-dnd-btn');
+
+        if (state.dndMode) {
+          btn.style.borderColor = 'var(--accent)';
+          btn.style.color = 'var(--accent)';
+          btn.classList.add('bg-white/10');
+          try {
+            if ('wakeLock' in navigator) {
+              state.wakeLock = await navigator.wakeLock.request('screen');
+            }
+          } catch (_) {}
+          openModal('dnd-guide');
+        } else {
+          btn.style.borderColor = 'transparent';
+          btn.style.color = '';
+          btn.classList.remove('bg-white/10');
+          if (state.wakeLock) {
+            try { await state.wakeLock.release(); } catch (_) {}
+            state.wakeLock = null;
+          }
+          showToast('☀️ 방해금지 모드가 해제되었습니다.');
+        }
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 11. 모달 열기/닫기 및 이벤트 바인딩
+      // ------------------------------------------------------------------------
+      function openModal(name) {
+        document.querySelectorAll('.app-modal').forEach(m => {
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        });
+        const target = document.getElementById(`modal-${name}`);
+        if (!target) return;
+        if (name === 'stats') renderStatsModal();
+        if (name === 'todo') renderTodos();
+        if (name === 'dday') renderDdayUI();
+        target.classList.remove('hidden');
+        target.classList.add('flex');
+      }
+
+      function closeAllModals() {
+        document.querySelectorAll('.app-modal').forEach(m => {
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        });
+      }
+
+      function bindEvents() {
+        // 모드 알약 바
+        document.querySelectorAll('.mode-pill').forEach(pill => {
+          pill.addEventListener('click', () => switchTimerMode(pill.dataset.mode));
+        });
+
+        // 상단 디데이 배지 & 중앙 할 일 배지 클릭
+        document.getElementById('top-dday-badge').addEventListener('click', () => openModal('dday'));
+        document.getElementById('center-active-task-btn').addEventListener('click', () => openModal('todo'));
+
+        // 타이머 컨트롤
+        document.getElementById('btn-start-pause').addEventListener('click', () => {
+          state.isRunning ? pauseTimer() : startTimer();
+        });
+        document.getElementById('btn-reset').addEventListener('click', () => {
+          resetTimer();
+          showToast('타이머가 초기화되었습니다.');
+        });
+        document.getElementById('btn-skip').addEventListener('click', () => {
+          pauseTimer();
+          const next = state.mode === 'focus' ? 'short' : 'focus';
+          switchTimerMode(next);
+        });
+
+        // 명언 새로고침
+        document.getElementById('btn-next-quote').addEventListener('click', () => {
+          state.quoteIdx += 1;
+          renderQuoteUI();
+        });
+
+        // 모달 트리거 버튼
+        document.querySelectorAll('[data-open-modal]').forEach(btn => {
+          btn.addEventListener('click', () => openModal(btn.dataset.openModal));
+        });
+        document.querySelectorAll('[data-close-modal]').forEach(btn => {
+          btn.addEventListener('click', closeAllModals);
+        });
+        document.querySelectorAll('.app-modal').forEach(modal => {
+          modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeAllModals();
+          });
+        });
+
+        // 독 바 방해금지 & 전체화면
+        document.getElementById('dock-dnd-btn').addEventListener('click', toggleDndMode);
+        document.getElementById('dock-fullscreen-btn').addEventListener('click', toggleFullscreen);
+
+        // 할 일 폼
+        document.getElementById('todo-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('todo-input');
+          const text = input.value.trim();
+          if (!text) return;
+          const id = 't-' + Date.now();
+          state.todos.unshift({ id, text, completed: false, pomodoros: 0 });
+          if (!state.activeTodoId) state.activeTodoId = id;
+          input.value = '';
+          saveState();
+          renderTodos();
+          updateTimerUI();
+        });
+
+        document.getElementById('btn-clear-completed-todos').addEventListener('click', () => {
+          state.todos = state.todos.filter(t => !t.completed);
+          saveState();
+          renderTodos();
+          updateTimerUI();
+        });
+
+        // 디데이 폼
+        document.getElementById('dday-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const titleEl = document.getElementById('dday-title-input');
+          const dateEl = document.getElementById('dday-date-input');
+          if (!titleEl.value.trim() || !dateEl.value) return;
+          const id = 'd-' + Date.now();
+          state.ddays.unshift({ id, title: titleEl.value.trim(), date: dateEl.value });
+          state.activeDdayId = id;
+          titleEl.value = '';
+          saveState();
+          renderDdayUI();
+          showToast('📅 새 디데이 일정이 추가되었습니다!');
+        });
+
+        // 통계 탭 및 샘플 토글
+        document.querySelectorAll('.stats-tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.statsTab = btn.dataset.statsTab;
+            renderStatsModal();
+          });
+        });
+        document.getElementById('btn-toggle-demo-stats').addEventListener('click', () => {
+          state.useDemoStats = !state.useDemoStats;
+          renderStatsModal();
+        });
+
+        // 배경 프리셋
+        document.querySelectorAll('.bg-preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.bgPreset = btn.dataset.bgPreset;
+            state.settings.customBgDataUrl = '';
+            saveState();
+            applyVisualSettings();
+            showToast('🎨 배경 테마가 변경되었습니다.');
+          });
+        });
+
+        // 커스텀 배경 사진 업로드 & 초기화 & 어둡기 슬라이더
+        document.querySelectorAll('.custom-bg-file-input').forEach(inp => {
+          inp.addEventListener('change', (e) => {
+            handleCustomImageUpload(e.target.files?.[0]);
+            e.target.value = '';
+          });
+        });
+        document.querySelectorAll('.btn-reset-custom-bg').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.customBgDataUrl = '';
+            saveState();
+            applyVisualSettings();
+            showToast('기본 배경으로 초기화되었습니다.');
+          });
+        });
+        document.querySelectorAll('.bg-dim-slider').forEach(slider => {
+          slider.addEventListener('input', (e) => {
+            state.settings.bgDim = Number(e.target.value);
+            applyVisualSettings();
+          });
+          slider.addEventListener('change', saveState);
+        });
+
+        // 설정창: 프리셋 칩
+        document.querySelectorAll('.preset-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const [f, s, l] = chip.dataset.preset.split(',').map(Number);
+            state.settings.focusMin = f;
+            state.settings.shortMin = s;
+            state.settings.longMin = l;
+            state.isFlowtime = false;
+            saveState();
+            applyVisualSettings();
+            switchTimerMode('focus');
+            showToast(`⏱️ ${f}/${s} 프리셋 적용됨`);
+          });
+        });
+
+        // Flowtime 스톱워치 모드
+        document.getElementById('btn-flowtime-mode').addEventListener('click', () => {
+          pauseTimer();
+          state.isFlowtime = true;
+          state.elapsedFlowSeconds = 0;
+          applyVisualSettings();
+          updateTimerUI();
+          showToast('🌊 Flowtime 스톱워치 모드가 켜졌습니다.');
+        });
+
+        // 설정창: - / + 스텝 버튼
+        document.querySelectorAll('.step-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.dataset.stepTarget;
+            const delta = Number(btn.dataset.step);
+            const s = state.settings;
+            if (target === 'focus') s.focusMin = Math.max(1, Math.min(180, s.focusMin + delta));
+            if (target === 'short') s.shortMin = Math.max(1, Math.min(60, s.shortMin + delta));
+            if (target === 'long') s.longMin = Math.max(1, Math.min(90, s.longMin + delta));
+            if (target === 'interval') s.longInterval = Math.max(2, Math.min(10, s.longInterval + delta));
+            if (target === 'goal') s.dailyGoal = Math.max(1, Math.min(20, s.dailyGoal + delta));
+
+            saveState();
+            applyVisualSettings();
+            if (!state.isRunning && !state.isFlowtime) {
+              switchTimerMode(state.mode);
+            } else {
+              updateTimerUI();
+            }
+          });
+        });
+
+        // 내 타이머 저장
+        document.getElementById('btn-save-custom-timer').addEventListener('click', () => {
+          const inp = document.getElementById('custom-timer-name-input');
+          const name = inp.value.trim();
+          if (!name) {
+            showToast('타이머 이름을 입력해 주세요.');
+            return;
+          }
+          state.settings.savedTimers.push({
+            name,
+            focus: state.settings.focusMin,
+            short: state.settings.shortMin,
+            long: state.settings.longMin
+          });
+          inp.value = '';
+          saveState();
+          renderSavedTimers();
+          showToast(`💾 '${name}' 타이머가 저장되었습니다.`);
+        });
+
+        // 부가 기능 토글들
+        document.getElementById('toggle-auto-break').addEventListener('change', (e) => {
+          state.settings.autoBreak = e.target.checked;
+          saveState();
+        });
+        document.getElementById('toggle-auto-focus').addEventListener('change', (e) => {
+          state.settings.autoFocus = e.target.checked;
+          saveState();
+        });
+        document.getElementById('toggle-show-dday').addEventListener('change', (e) => {
+          state.settings.showDday = e.target.checked;
+          saveState();
+          renderDdayUI();
+        });
+        document.getElementById('select-day-start').addEventListener('change', (e) => {
+          state.settings.dayStartHour = Number(e.target.value);
+          saveState();
+          updateTimerUI();
+        });
+
+        // UI 테마 & 팔레트
+        document.querySelectorAll('.ui-theme-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.uiTheme = btn.dataset.uiTheme;
+            saveState();
+            applyVisualSettings();
+          });
+        });
+        document.querySelectorAll('.palette-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.accentColor = btn.dataset.palette;
+            saveState();
+            applyVisualSettings();
+          });
+        });
+        document.getElementById('custom-accent-picker').addEventListener('input', (e) => {
+          state.settings.accentColor = e.target.value;
+          applyVisualSettings();
+        });
+        document.getElementById('custom-accent-picker').addEventListener('change', saveState);
+
+        // 명언 토글 & 나만의 명언 추가
+        document.getElementById('toggle-quotes').addEventListener('change', (e) => {
+          state.settings.showQuotes = e.target.checked;
+          saveState();
+          renderQuoteUI();
+        });
+        document.getElementById('toggle-break-ideas').addEventListener('change', (e) => {
+          state.settings.showBreakIdeas = e.target.checked;
+          saveState();
+          renderQuoteUI();
+        });
+        document.getElementById('btn-add-quote').addEventListener('click', () => {
+          const inp = document.getElementById('custom-quote-input');
+          const txt = inp.value.trim();
+          if (!txt) return;
+          state.customQuotes.unshift({ text: txt, author: '나만의 다짐' });
+          state.quoteIdx = 0;
+          inp.value = '';
+          saveState();
+          renderQuoteUI();
+          showToast('💬 나만의 명언이 추가되었습니다!');
+        });
+
+        // 키보드 단축키
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') state.wakeLock = null;
+          if (document.visibilityState === 'visible') {
+            tickTimer();
+            if (state.dndMode && 'wakeLock' in navigator && !state.wakeLock) {
+              navigator.wakeLock.request('screen').then(lock => { state.wakeLock = lock; }).catch(() => {});
+            }
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeAllModals();
+            return;
+          }
+          if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+          if (e.code === 'Space') {
+            e.preventDefault();
+            state.isRunning ? pauseTimer() : startTimer();
+          } else if (e.key === 'r' || e.key === 'R') {
+            resetTimer();
+          }
+        });
+      }
+
+      // ------------------------------------------------------------------------
+      // 12. 초기화 실행
+      // ------------------------------------------------------------------------
+      function init() {
+        loadState();
+        buildClockTicks();
+        initAmbientCanvas();
+        applyVisualSettings();
+        switchTimerMode('focus');
+        renderTodos();
+        bindEvents();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
